@@ -1,10 +1,18 @@
+import sys
 import cv2
 import numpy as np
 from predict_emotion import predict_emotion  # Đảm bảo file predict_emotion.py nằm cùng thư mục
 
-# 📂 Đường dẫn video đầu vào
-video_path = "holy.mp4"  # ⚠️ Thay bằng video bạn muốn test
+# 📂 Đường dẫn video đầu vào (Hỗ trợ truyền qua dòng lệnh)
+if len(sys.argv) > 1:
+    video_path = sys.argv[1]
+else:
+    video_path = "holy.mp4"  # ⚠️ Video mặc định nếu không truyền tham số
+
 cap = cv2.VideoCapture(video_path)
+if not cap.isOpened():
+    print(f"❌ Lỗi: Không thể mở video '{video_path}' - Vui lòng kiểm tra lại đường dẫn!")
+    sys.exit()
 
 # 📦 Ghi video đầu ra (tuỳ chọn)
 fourcc = cv2.VideoWriter_fourcc(*'XVID')

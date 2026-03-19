@@ -60,6 +60,9 @@ while True:
     faces = face_cascade.detectMultiScale(gray, scaleFactor=1.3, minNeighbors=5)
     objects = tracker.update(faces)
 
+    stats_x = 15
+    stats_y = 15
+
     for object_id, centroid in objects.items():
         for (x, y, w, h) in faces:
             cx, cy = x + w // 2, y + h // 2
@@ -89,32 +92,57 @@ while True:
                     smoothed_emotion = predict_emotion.emotion_labels[smoothed_index]
                     color = emotion_colors.get(smoothed_emotion, (0, 255, 0))
 
-                    # 📊 Biểu đồ cảm xúc
-                    for i, prob in enumerate(avg_probs):
-                        emo = predict_emotion.emotion_labels[i]
-                        bar_x = x + w + 10
-                        bar_y = y + i * 20
-                        bar_width = int(prob * 100)
-                        cv2.rectangle(frame, (bar_x, bar_y), (bar_x + bar_width, bar_y + 15), color, -1)
-                        cv2.putText(frame, f"{emo}: {int(prob * 100)}%", (bar_x + 2, bar_y + 12),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
-
-                    # 🏷️ Label cảm xúc + ID
-                    label = f"ID {object_id}: {smoothed_emotion}"
-                    cv2.rectangle(frame, (x, y - 30), (x + 150, y), color, -1)
-                    cv2.putText(frame, label, (x + 5, y - 10),
+                    # 🏷️ Label cảm xúc + ID (Kích thước nền tự động vừa chữ)
+                    label = f"ID: {object_id} | {smoothed_emotion}"
+                    (lw, lh), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+                    cv2.rectangle(frame, (x, y - lh - 10), (x + lw + 10, y), color, -1)
+                    cv2.putText(frame, label, (x + 5, y - 5),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
 
-                    # 📦 Viền khung khuôn mặt
-                    cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
+                    # 📦 Viền khuôn mặt dạng HUD cao cấp (Viền mảnh + Góc dày)
+                    cv2.rectangle(frame, (x, y), (x + w, y + h), color, 1)
+                    L = max(10, int(w / 4)) 
+                    # Góc trên
+                    cv2.line(frame, (x, y), (x + L, y), color, 4)
+                    cv2.line(frame, (x, y), (x, y + L), color, 4)
+                    cv2.line(frame, (x + w, y), (x + w - L, y), color, 4)
+                    cv2.line(frame, (x + w, y), (x + w, y + L), color, 4)
+                    # Góc dưới
+                    cv2.line(frame, (x, y + h), (x + L, y + h), color, 4)
+                    cv2.line(frame, (x, y + h), (x, y + h - L), color, 4)
+                    cv2.line(frame, (x + w, y + h), (x + w - L, y + h), color, 4)
+                    cv2.line(frame, (x + w, y + h), (x + w, y + h - L), color, 4)
 
-    # 📈 FPS
-    curr_time = time.time()
-    fps = 1.0 / (curr_time - prev_time)
-    prev_time = curr_time
+                    # 📊 Ô Vuông Thống kê Cảm xúc (Góc màn hình)
+                    num_bars = sum(1 for p in avg_probs if p > 0.05)
+                    box_height = 30 + num_bars * 25
+                    
+                    # Nền hộp thống kê & viền
+                    cv2.rectangle(frame, (stats_x, stats_y), (stats_x + 140, stats_y + box_height), (30, 30, 30), -1)
+                    cv2.rectangle(frame, (stats_x, stats_y), (stats_x + 140, stats_y + box_height), (120, 120, 120), 1)
+                    
+                    # Tiêu đề
+                    cv2.putText(frame, f"ID: {object_id} Stats", (stats_x + 10, stats_y + 20),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
+                    
+                    bar_y = stats_y + 40
+                    for i, prob in enumerate(avg_probs):
+                        if prob > 0.05:
+                            emo = predict_emotion.emotion_labels[i]
+                            text_str = f"{emo}: {int(prob * 100)}%"
+                            cv2.putText(frame, text_str, (stats_x + 10, bar_y),
+                                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+                            
+                            line_y = bar_y + 7
+                            bar_width = int(prob * 100)
+                            cv2.line(frame, (stats_x + 10, line_y), (stats_x + 110, line_y), (60, 60, 60), 3)
+                            cv2.line(frame, (stats_x + 10, line_y), (stats_x + 10 + bar_width, line_y), color, 3)
+                            
+                            bar_y += 25
+                            
+                    stats_y += box_height + 10 # Dịch xuống cho ID tiếp theo (nếu khung hình có 2 khuôn mặt)
+
     frame_count += 1
-    cv2.putText(frame, f"FPS: {fps:.2f}", (10, 25),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
     cv2.imshow("Emotion Detection", frame)
     if cv2.waitKey(1) & 0xFF == ord('q'):
@@ -131,16 +159,33 @@ if all_emotions_logged:
     labels = list(emotion_counts.keys())
     values = list(emotion_counts.values())
 
-    plt.figure(figsize=(8, 5))
-    bars = plt.bar(labels, values, color='skyblue')
-    plt.title("Biểu đồ cảm xúc sau phiên chạy")
-    plt.xlabel("Cảm xúc")
-    plt.ylabel("Số lần xuất hiện")
+    # Chuyển đổi màu từ hệ BGR (OpenCV) sang RGB (Matplotlib)
+    colors = []
+    for label in labels:
+        bgr = emotion_colors.get(label, (128, 128, 128))
+        colors.append((bgr[2]/255.0, bgr[1]/255.0, bgr[0]/255.0))
 
-    for bar in bars:
-        height = bar.get_height()
-        plt.text(bar.get_x() + bar.get_width()/2, height + 0.5,
-                 f"{int(height)}", ha='center', fontsize=10)
+    # Tùy chỉnh biểu đồ hình tròn rỗng ở giữa (Donut chart)
+    plt.figure(figsize=(8, 6))
+    wedges, texts, autotexts = plt.pie(
+        values, labels=labels, autopct='%1.1f%%', colors=colors,
+        startangle=140, pctdistance=0.85, 
+        wedgeprops=dict(width=0.4, edgecolor='white')
+    )
 
+    # Chỉnh sửa style chữ bên trong vòng tròn
+    for autotext in autotexts:
+        autotext.set_color('white') # Chữ % màu trắng nổi bật
+        autotext.set_weight('bold')
+    
+    for text in texts:
+        text.set_fontsize(11)
+        text.set_weight('bold')
+
+    # Thêm text tổng ở chính giữa tâm
+    total_frames = sum(values)
+    plt.text(0, 0, f"Tổng\n{total_frames}", ha='center', va='center', fontsize=12, fontweight='bold', color='gray')
+
+    plt.title("Tỷ lệ phân bố Cảm xúc sau phiên chạy", fontsize=14, fontweight='bold', pad=20)
     plt.tight_layout()
     plt.show()
